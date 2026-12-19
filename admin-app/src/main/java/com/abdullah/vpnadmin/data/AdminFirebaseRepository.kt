@@ -1,6 +1,7 @@
 package com.abdullah.vpnadmin.data
 
 import com.abdullah.vpnadmin.security.CryptoHelper
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -24,10 +25,34 @@ data class AdminClientItem(
 
 class AdminFirebaseRepository {
 
+    private val auth = FirebaseAuth.getInstance()
     private val clientsRef = FirebaseDatabase.getInstance().reference.child("vpn_clients")
 
-    /** مراقبة جميع الأجهزة والطلبات الجديدة لحظياً */
-    fun observeAllClients(): Flow<List<AdminClientItem>> = callbackFlow {
+    /** مراقبة حالة تسجيل دخول الأدمن */
+    fun observeAdminUid(): Flow<String?> = callbackFlow {
+        val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser?.uid)
+        }
+        auth.addAuthStateListener(authListener)
+        awaitClose { auth.removeAuthStateListener(authListener) }
+    }
+
+    fun signInAdmin(email: String, password: String, onResult: (Boolean, String) -> Unit) {
+        if (email.isBlank() || password.isBlank()) {
+            onResult(false, "أدخل البريد الإلكتروني وكلمة المرور.")
+            return
+        }
+        auth.signInWithEmailAndPassword(email.trim(), password)
+            .addOnSuccessListener { onResult(true, "تم تسجيل الدخول بنجاح.") }
+            .addOnFailureListener { e -> onResult(false, "فشل الدخول: ${e.message}") }
+    }
+
+    fun signOutAdmin() {
+        auth.signOut()
+    }
+
+    /** مراقبة جميع الأجهزة والطلبات الجديدة لحظياً (تُستدعى فقط بعد الدخول) */
+    fun observeAllClients(onError: (String) -> Unit = {}): Flow<List<AdminClientItem>> = callbackFlow {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<AdminClientItem>()
@@ -53,7 +78,6 @@ class AdminFirebaseRepository {
                     )
                 }
 
-                // ترتيب الطلبات الجديدة (pending) في الأعلى ثم الأحدث طلباً
                 val sorted = list.sortedWith(
                     compareBy<AdminClientItem> { it.status != "pending" }
                         .thenByDescending { it.requestedAt }
@@ -62,7 +86,7 @@ class AdminFirebaseRepository {
             }
 
             override fun onCancelled(error: DatabaseError) {
-                // تجاهل الإلغاء المؤقت للحفاظ على الاستقرار
+                onError("خطأ صلاحيات قاعدة البيانات (تحقق من ADMIN_UID في Rules): ${error.message}")
             }
         }
 
@@ -70,7 +94,6 @@ class AdminFirebaseRepository {
         awaitClose { clientsRef.removeEventListener(listener) }
     }
 
-    /** الموافقة على جهاز وتشفير رابط VLESS خاص به وإرساله فورياً */
     fun approveAndSendLink(
         deviceId: String,
         plainVlessUri: String,
@@ -105,7 +128,6 @@ class AdminFirebaseRepository {
         }
     }
 
-    /** إيقاف فوري (Kill-Switch) يقطع اتصال المستخدم ويمسح الرابط من السحابة */
     fun revokeClient(deviceId: String, onResult: (Boolean, String) -> Unit) {
         val updates = mapOf<String, Any>(
             "status" to "revoked",
@@ -117,7 +139,6 @@ class AdminFirebaseRepository {
             .addOnFailureListener { e -> onResult(false, "فشل الإيقاف: ${e.message}") }
     }
 
-    /** حذف سجل الجهاز نهائياً */
     fun deleteClient(deviceId: String, onResult: (Boolean, String) -> Unit) {
         clientsRef.child(deviceId).removeValue()
             .addOnSuccessListener { onResult(true, "تم حذف الجهاز.") }
