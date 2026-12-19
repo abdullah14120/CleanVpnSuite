@@ -122,6 +122,21 @@ fun ClientHomeScreen(viewModel: ClientMainViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
 
         when (accessState.status) {
+            "loading" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text("جاري الاتصال الآمن بالخادم...")
+                    }
+                }
+            }
+
             "unregistered" -> {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -146,7 +161,9 @@ fun ClientHomeScreen(viewModel: ClientMainViewModel) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
                             onClick = { viewModel.submitAccessRequest(userNameInput) },
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
                         ) {
                             Text("إرسال طلب التفعيل")
                         }
@@ -188,7 +205,11 @@ fun ClientHomeScreen(viewModel: ClientMainViewModel) {
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Icon(
+                            Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (accessState.status == "expired") "انتهت صلاحية الاشتراك" else "تم إيقاف هذا الجهاز من الإدارة",
@@ -211,7 +232,9 @@ fun ClientHomeScreen(viewModel: ClientMainViewModel) {
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isConnected) MaterialTheme.colorScheme.error else Color(0xFF1B8E3E)
                     ),
-                    modifier = Modifier.fillMaxWidth().height(60.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -270,7 +293,11 @@ fun ClientHomeScreen(viewModel: ClientMainViewModel) {
 
         if (uiMessage.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Text(uiMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            Text(
+                uiMessage,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
