@@ -19,8 +19,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
 
       - name: Download Prebuilt Xray Core (libv2ray.aar)
         run: |
@@ -52,11 +54,8 @@ jobs:
             cp client-app/google-services.json admin-app/google-services.json
           fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Build Client & Admin Release APKs
-        run: ./gradlew :client-app:assembleRelease :admin-app:assembleRelease --no-daemon
+        run: gradle :client-app:assembleRelease :admin-app:assembleRelease --no-daemon
 
       - name: Upload Client APK
         uses: actions/upload-artifact@v4
