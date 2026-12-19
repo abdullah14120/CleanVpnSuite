@@ -22,12 +22,12 @@ class XrayVpnConfigGenerator {
 
             // 1. إعداد DNS داخلي يخرج حصراً عبر نفق VLESS (منع تسرب DNS نهائياً)
             root.put("dns", JSONObject().apply {
-                put("servers", JSONArray().apply {
-                    put("1.1.1.1")
-                    put("8.8.8.8")
-                })
-                put("queryStrategy", "UseIPv4")
-            })
+    put("servers", JSONArray().apply {
+        put("8.8.8.8")
+        put("8.8.4.4")
+    })
+    put("queryStrategy", "UseIPv4")
+})
 
             // 2. بوابة SOCKS5 + UDP محلية يتصل بها محرك tun2socks
             val socksInbound = JSONObject().apply {
