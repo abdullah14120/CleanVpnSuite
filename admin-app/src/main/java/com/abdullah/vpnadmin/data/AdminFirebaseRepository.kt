@@ -28,7 +28,6 @@ class AdminFirebaseRepository {
     private val auth = FirebaseAuth.getInstance()
     private val clientsRef = FirebaseDatabase.getInstance().reference.child("vpn_clients")
 
-    /** مراقبة حالة تسجيل دخول الأدمن */
     fun observeAdminUid(): Flow<String?> = callbackFlow {
         val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             trySend(firebaseAuth.currentUser?.uid)
@@ -51,7 +50,6 @@ class AdminFirebaseRepository {
         auth.signOut()
     }
 
-    /** مراقبة جميع الأجهزة والطلبات الجديدة لحظياً (تُستدعى فقط بعد الدخول) */
     fun observeAllClients(onError: (String) -> Unit = {}): Flow<List<AdminClientItem>> = callbackFlow {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
