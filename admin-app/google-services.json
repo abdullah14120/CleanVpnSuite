@@ -1,0 +1,87 @@
+{
+  "project_info": {
+    "project_number": "675849086975",
+    "firebase_url": "https://code-fe94e-default-rtdb.firebaseio.com",
+    "project_id": "code-fe94e",
+    "storage_bucket": "code-fe94e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:675849086975:android:2178acbbcd7257e67a69ca",
+        "android_client_info": {
+          "package_name": "com.abdullah.vpnadmin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlPvpMM36wj6TiQhkjSVmw8VqQfuT70jY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:675849086975:android:080810fc8a28ba677a69ca",
+        "android_client_info": {
+          "package_name": "com.abdullah.vpnclient"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlPvpMM36wj6TiQhkjSVmw8VqQfuT70jY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:675849086975:android:1e14fc262d3682c07a69ca",
+        "android_client_info": {
+          "package_name": "com.code.w"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlPvpMM36wj6TiQhkjSVmw8VqQfuT70jY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:675849086975:android:3ede03c09484640a7a69ca",
+        "android_client_info": {
+          "package_name": "com.code.w.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlPvpMM36wj6TiQhkjSVmw8VqQfuT70jY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
