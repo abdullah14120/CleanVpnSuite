@@ -3,124 +3,130 @@ package com.abdullah.vpnclient.core
 import org.json.JSONArray
 import org.json.JSONObject
 
-class XrayVpnConfigGenerator {
+object XrayVpnConfigGenerator {
 
-    companion object {
-        private val sessionFingerprints = listOf("chrome", "firefox", "safari", "ios", "edge")
+    private val fingerprints = listOf("chrome", "firefox", "safari", "edge")
 
-        fun generate(
-            baseConfig: VlessConfig,
-            socksPort: Int,
-            rotateFingerprint: Boolean = true
-        ): Pair<String, String> {
-            val activeFp = if (rotateFingerprint) sessionFingerprints.random() else baseConfig.fp
-            val root = JSONObject()
+    fun generate(
+        baseConfig: VlessConfig,
+        socksPort: Int,
+        rotateFingerprint: Boolean = true
+    ): Pair<String, String> {
 
-            root.put("log", JSONObject().apply {
+        val selectedFp = if (rotateFingerprint) {
+            fingerprints.random()
+        } else {
+            baseConfig.fp.ifBlank { "chrome" }
+        }
+
+        // 1. بوابة SOCKS5 المحلية مع تفعيل UDP لتمرير DNS من hev-socks5-tunnel
+        val socksInbound = JSONObject().apply {
+            put("tag", "socks-in")
+            put("listen", "127.0.0.1")
+            put("port", socksPort)
+            put("protocol", "socks")
+            put("settings", JSONObject().apply {
+                put("auth", "noauth")
+                put("udp", true)
+                put("ip", "127.0.0.1")
+            })
+            put("sniffing", JSONObject().apply {
+                put("enabled", true)
+                put("destOverride", JSONArray(listOf("http", "tls", "quic")))
+                put("routeOnly", false)
+            })
+        }
+
+        // 2. إعدادات المستخدم داخل بوابة VLESS
+        val userObj = JSONObject().apply {
+            put("id", baseConfig.uuid)
+            put("encryption", baseConfig.encryption.ifBlank { "none" })
+            // يُضاف flow فقط مع TCP (مثل xtls-rprx-vision) ولا يُستخدم مع WebSocket
+            if (baseConfig.flow.isNotBlank() && baseConfig.network == "tcp") {
+                put("flow", baseConfig.flow)
+            }
+        }
+
+        val vnextObj = JSONObject().apply {
+            put("address", baseConfig.address)
+            put("port", baseConfig.port)
+            put("users", JSONArray().put(userObj))
+        }
+
+        // 3. إعدادات النقل والتشفير (مع إجبار ALPN http/1.1 عند استخدام WebSocket)
+        val streamSettings = JSONObject().apply {
+            put("network", baseConfig.network)
+            put("security", baseConfig.security)
+
+            when (baseConfig.security) {
+                "reality" -> {
+                    put("realitySettings", JSONObject().apply {
+                        put("serverName", baseConfig.sni)
+                        put("fingerprint", selectedFp)
+                        put("publicKey", baseConfig.pbk)
+                        put("shortId", baseConfig.sid)
+                        put("spiderX", "")
+                    })
+                }
+                "tls" -> {
+                    put("tlsSettings", JSONObject().apply {
+                        put("serverName", baseConfig.sni)
+                        put("fingerprint", selectedFp)
+                        put("allowInsecure", false)
+                        if (baseConfig.network == "ws") {
+                            put("alpn", JSONArray(listOf("http/1.1")))
+                        }
+                    })
+                }
+            }
+
+            if (baseConfig.network == "ws") {
+                put("wsSettings", JSONObject().apply {
+                    put("path", baseConfig.path.ifBlank { "/" })
+                    put("host", baseConfig.host.ifBlank { baseConfig.sni })
+                    put("headers", JSONObject().apply {
+                        put("Host", baseConfig.host.ifBlank { baseConfig.sni })
+                    })
+                })
+            }
+        }
+
+        val proxyOutbound = JSONObject().apply {
+            put("tag", "proxy")
+            put("protocol", "vless")
+            put("settings", JSONObject().apply {
+                put("vnext", JSONArray().put(vnextObj))
+            })
+            put("streamSettings", streamSettings)
+        }
+
+        val directOutbound = JSONObject().apply {
+            put("tag", "direct")
+            put("protocol", "freedom")
+        }
+
+        val blockOutbound = JSONObject().apply {
+            put("tag", "block")
+            put("protocol", "blackhole")
+        }
+
+        // 4. ملف الإعداد الكامل بدون أي قواعد geoip/geosite غير مضمّنة
+        val rootConfig = JSONObject().apply {
+            put("log", JSONObject().apply {
                 put("loglevel", "warning")
             })
-
-            // 1. إعداد DNS داخلي يخرج حصراً عبر نفق VLESS (منع تسرب DNS نهائياً)
-            root.put("dns", JSONObject().apply {
-    put("servers", JSONArray().apply {
-        put("8.8.8.8")
-        put("8.8.4.4")
-    })
-    put("queryStrategy", "UseIPv4")
-})
-
-            // 2. بوابة SOCKS5 + UDP محلية يتصل بها محرك tun2socks
-            val socksInbound = JSONObject().apply {
-                put("tag", "socks-in")
-                put("port", socksPort)
-                put("listen", "127.0.0.1")
-                put("protocol", "socks")
-                put("settings", JSONObject().apply {
-                    put("auth", "noauth")
-                    put("udp", true)
-                })
-                put("sniffing", JSONObject().apply {
-                    put("enabled", true)
-                    put("destOverride", JSONArray().put("http").put("tls").put("quic"))
-                    put("routeOnly", true)
-                })
-            }
-            root.put("inbounds", JSONArray().put(socksInbound))
-
-            // 3. البوابة الخارجية (VLESS Reality أو WS+TLS)
-            val vlessOutbound = JSONObject().apply {
-                put("tag", "proxy")
-                put("protocol", "vless")
-                put("settings", JSONObject().apply {
-                    val user = JSONObject().apply {
-                        put("id", baseConfig.uuid)
-                        put("encryption", baseConfig.encryption)
-                        if (baseConfig.flow.isNotEmpty() && baseConfig.security == "reality") {
-                            put("flow", baseConfig.flow)
-                        }
-                    }
-                    val vnext = JSONObject().apply {
-                        put("address", baseConfig.address)
-                        put("port", baseConfig.port)
-                        put("users", JSONArray().put(user))
-                    }
-                    put("vnext", JSONArray().put(vnext))
-                })
-
-                put("streamSettings", JSONObject().apply {
-                    put("network", baseConfig.network)
-                    put("security", baseConfig.security)
-
-                    when (baseConfig.security) {
-                        "reality" -> put("realitySettings", JSONObject().apply {
-                            put("serverName", baseConfig.sni)
-                            put("publicKey", baseConfig.pbk)
-                            put("shortId", baseConfig.sid)
-                            put("fingerprint", activeFp)
-                        })
-                        "tls" -> put("tlsSettings", JSONObject().apply {
-                            put("serverName", baseConfig.sni)
-                            put("fingerprint", activeFp)
-                            put("allowInsecure", false)
-                        })
-                    }
-
-                    if (baseConfig.network == "ws") {
-                        put("wsSettings", JSONObject().apply {
-                            put("path", baseConfig.path)
-                            put("headers", JSONObject().apply {
-                                put("Host", baseConfig.host)
-                            })
-                        })
-                    }
-                })
-            }
-
-            val blockOutbound = JSONObject().apply {
-                put("tag", "block")
-                put("protocol", "blackhole")
-            }
-
-            root.put("outbounds", JSONArray().put(vlessOutbound).put(blockOutbound))
-
-            // 4. قواعد التوجيه: حجب WebRTC/STUN وتمرير كل TCP/UDP عبر النفق
-            root.put("routing", JSONObject().apply {
-                put("domainStrategy", "AsIs")
-                put("rules", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("type", "field")
-                        put("port", "3478,5349,19302-19309")
-                        put("outboundTag", "block")
-                    })
-                    put(JSONObject().apply {
-                        put("type", "field")
-                        put("network", "tcp,udp")
-                        put("outboundTag", "proxy")
-                    })
-                })
+            put("dns", JSONObject().apply {
+                put("servers", JSONArray(listOf("8.8.8.8", "8.8.4.4")))
+                put("queryStrategy", "UseIPv4")
             })
-
-            return Pair(root.toString(2), activeFp)
+            put("inbounds", JSONArray().put(socksInbound))
+            put("outbounds", JSONArray().apply {
+                put(proxyOutbound)
+                put(directOutbound)
+                put(blockOutbound)
+            })
         }
+
+        return Pair(rootConfig.toString(), selectedFp)
     }
 }
