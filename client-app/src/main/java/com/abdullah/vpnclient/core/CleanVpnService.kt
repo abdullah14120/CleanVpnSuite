@@ -20,6 +20,8 @@ import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
 import kotlin.random.Random
 
 class CleanVpnService : VpnService() {
@@ -59,7 +61,6 @@ class CleanVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        // تهيئة بيئة نواة Xray مرة واحدة عند إنشاء الخدمة
         Libv2ray.initCoreEnv(filesDir.absolutePath, "")
     }
 
@@ -83,9 +84,24 @@ class CleanVpnService : VpnService() {
         return START_STICKY
     }
 
+    /** تحليل نطاق السيرفر عبر DNS أندرويد الأصلي قبل بدء الـ VPN لتفادي تعليق Go DNS */
+    private fun resolveServerIps(host: String): List<String> {
+        val ipv4Regex = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+        if (ipv4Regex.matches(host) || host.contains(":")) {
+            return emptyList()
+        }
+        return try {
+            val addresses = InetAddress.getAllByName(host)
+            val ipv4List = addresses.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }.distinct()
+            ipv4List.ifEmpty { addresses.mapNotNull { it.hostAddress }.distinct() }
+        } catch (e: Exception) {
+            pushLog("⚠️ تعذر تحليل نطاق السيرفر مسبقاً: ${e.message}")
+            emptyList()
+        }
+    }
+
     private fun startVpnTunnel(vlessUri: String) {
         try {
-            // إغلاق أي جلسة سابقة معلّقة قبل بدء الجلسة الجديدة
             cleanupTunnelResources()
 
             val parsed = VlessParser.parseUri(vlessUri) ?: run {
@@ -94,19 +110,26 @@ class CleanVpnService : VpnService() {
                 return
             }
 
-            // 1. توليد منفذ SOCKS5 محلي عشوائي وعنوان IPv4 داخلي جديد لكل جلسة
+            // 1. تحليل نطاق السيرفر مسبقاً (مثل v2rayNG) قبل إنشاء واجهة TUN
+            val resolvedIps = resolveServerIps(parsed.address)
+            if (resolvedIps.isNotEmpty()) {
+                pushLog("🔎 تم تحليل السيرفر: ${resolvedIps.joinToString(", ")}")
+            }
+
+            // 2. توليد منفذ SOCKS5 محلي عشوائي وعنوان IPv4 داخلي جديد لكل جلسة
             val localSocksPort = Random.nextInt(15000, 35000)
-            val sessionLocalIpv4 = "10.${Random.nextInt(16, 250)}.${Random.nextInt(1, 250)}.2"
+            val sessionLocalIpv4 = "10.${Random.nextInt(16, 250)}.${Random.nextInt(1, 250)}.1"
 
             val (xrayJson, fingerprint) = XrayVpnConfigGenerator.generate(
                 baseConfig = parsed,
                 socksPort = localSocksPort,
+                resolvedServerIps = resolvedIps,
                 rotateFingerprint = true
             )
 
             pushLog("🧬 جلسة جديدة: بصمة التشفير [$fingerprint] | منفذ داخلي [$localSocksPort]")
 
-            // 2. تشغيل نواة Xray داخل الذاكرة مباشرة (tunFd = 0 لأن hev-socks5-tunnel يتولى TUN)
+            // 3. تشغيل نواة Xray داخل الذاكرة مباشرة
             coreController = Libv2ray.newCoreController(object : CoreCallbackHandler {
                 override fun startup(): Long = 0L
                 override fun shutdown(): Long = 0L
@@ -119,7 +142,7 @@ class CleanVpnService : VpnService() {
             })
             coreController?.startLoop(xrayJson, 0)
 
-            // 3. بناء واجهة TUN وسحب كافة التطبيقات مع استثناء تطبيقنا لمنع الحلقة المفرغة
+            // 4. بناء واجهة TUN وسحب كافة التطبيقات مع استثناء تطبيقنا لمنع الحلقة المفرغة
             val builder = Builder()
                 .setSession("Abdullah Clean VPN")
                 .setMtu(1500)
@@ -136,7 +159,7 @@ class CleanVpnService : VpnService() {
             vpnInterface = builder.establish() ?: throw IllegalStateException("تعذر إنشاء واجهة TUN")
             val tunFd = vpnInterface!!.fd
 
-            // 4. توليد ملف إعدادات hev-socks5-tunnel وتشغيل الجسر الأصلي (JNI)
+            // 5. تشغيل جسر hev-socks5-tunnel
             val tunYaml = """
                 tunnel:
                   mtu: 1500
@@ -147,6 +170,8 @@ class CleanVpnService : VpnService() {
                   udp: 'udp'
                 misc:
                   task-stack-size: 81920
+                  connect-timeout: 5000
+                  read-write-timeout: 60000
                   log-level: warn
             """.trimIndent()
 
@@ -230,7 +255,7 @@ class CleanVpnService : VpnService() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Abdullah Clean VPN")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(com.abdullah.vpnclient.R.drawable.ic_vpn_notification)
             .setOngoing(true)
             .build()
     }
